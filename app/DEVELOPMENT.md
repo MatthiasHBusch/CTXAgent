@@ -13,6 +13,8 @@ tune and measure while it runs.
 * [AGENTS_AND_BROWSING.md](AGENTS_AND_BROWSING.md) — parallel persistent child agents, inherited context controls, browsing, cost aggregation and Flex fallback safeguards.
 * [DESKTOP_APP.md](DESKTOP_APP.md) — the CTXAgent desktop app: native window, installer, data and log locations, importing old chats.
 * [SETTINGS.md](SETTINGS.md) — the Settings menu: API keys in the OS credential store, chat profiles, the summariser defaulting to the chat model.
+* [REVIEW_HINT.md](REVIEW_HINT.md) — which models act on the context review hint (replay test on six models): it works best with Opus 5.5 and Fable 5.2.
+* [SMART_SEARCH.md](SMART_SEARCH.md) — the smart_search tool, its live results, and the tools for a change in three responses.
 * [INSIGHTS.md](INSIGHTS.md) — opt-in usage insights (context window over time, compaction moments, tool and token statistics), the report, and an analysis of how Opus 5.5 uses the tools.
 
 ---

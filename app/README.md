@@ -57,6 +57,12 @@ Check a download: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux) or
    safety net at 90 % of the window, and every tool on. Settings save as you change them;
    while the agent works they apply at its next model request.
 
+**Which model.** The self-managed context currently works best with **Claude Opus 5.5** and
+**Claude Fable 5.2**. In a replay test of the review hint on six models (November 2026) these
+two acted on it; Claude Sonnet 5.5 and the GPT 6.x models (Astra 6.2, Sol 6.2, Terra 6.1) mostly
+ignored it, so with them the context is in practice managed by the automatic deep compaction.
+Details and numbers: [REVIEW_HINT.md](REVIEW_HINT.md).
+
 Chats, settings and logs stay on your computer: `%LOCALAPPDATA%\CTXAgent` on Windows,
 `~/.local/share/ctxagent` on Linux (`logs/ctxagent.log` there if something goes wrong).
 [DESKTOP_APP.md](DESKTOP_APP.md) describes the app, its command-line options, data locations
@@ -97,7 +103,9 @@ Tests: `python -m tests.run_all`.
   [INSIGHTS.md](INSIGHTS.md) (usage insights and the report),
   [DOCUMENT_WORKSPACE.md](DOCUMENT_WORKSPACE.md),
   [CANVAS_AND_SCRATCHPAD.md](CANVAS_AND_SCRATCHPAD.md),
-  [AGENTS_AND_BROWSING.md](AGENTS_AND_BROWSING.md), [FLEX_PRICING.md](FLEX_PRICING.md).
+  [AGENTS_AND_BROWSING.md](AGENTS_AND_BROWSING.md), [FLEX_PRICING.md](FLEX_PRICING.md),
+  [SMART_SEARCH.md](SMART_SEARCH.md), [REVIEW_HINT.md](REVIEW_HINT.md) (which models act on the
+  context review hint).
 - Design notes: [RESEARCH.md](RESEARCH.md), [MODELS.md](MODELS.md),
   [FREEZE_REVIEW.md](FREEZE_REVIEW.md), [COMPACTION_CADENCE.md](COMPACTION_CADENCE.md),
   [CACHE_AUDIT.md](CACHE_AUDIT.md), [EFFICIENCY_AUDIT.md](EFFICIENCY_AUDIT.md).

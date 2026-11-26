@@ -17,6 +17,10 @@ engine manages the context with deep compaction alone and the model has neither
 tool. The two tools are therefore not in the Tools list. The details in the
 self-steered group (hint cadence, prompt variant) apply only while it is on.
 
+It currently works best with Claude Opus 5.5 and Claude Fable 5.2: in a replay test they acted
+on the review hint, while Sonnet 5.5 and the GPT 6.x models mostly ignored it
+([REVIEW_HINT.md](REVIEW_HINT.md)).
+
 The engine compacts automatically in one way only, deep compaction (README, "The
 compaction engine"). The incremental tiers (dedup, masking, offload,
 condensation) and the guidance experiment switches (cost verdicts, curate and
