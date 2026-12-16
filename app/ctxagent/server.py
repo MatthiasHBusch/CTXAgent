@@ -19,7 +19,7 @@ from typing import Literal
 
 from . import agent, llm, providers as provmod, readers, store, tools as toolmod
 from .config import APP_DIR, BACKEND_BUILD, SessionConfig, anthropic_api_key, api_key, ensure_dirs, key_problem, load_env
-from . import defaults, delegation
+from . import compacted, defaults, delegation
 
 WEB_DIR = APP_DIR / "web"
 SERVER_STARTED_AT = time.time()
@@ -35,6 +35,7 @@ LOADED_SOURCE_FINGERPRINT = source_fingerprint()
 
 app = FastAPI(title="ctxagent")
 from .settings_api import router as settings_router; app.include_router(settings_router)  # noqa: E402
+from .mcp_api import router as mcp_router; app.include_router(mcp_router)  # noqa: E402
 
 
 @app.on_event("startup")
@@ -46,6 +47,17 @@ async def _startup() -> None:
     delegation.reap()
     from .defaults import apply_pending
     apply_pending()
+
+
+@app.on_event("shutdown")
+async def _shutdown() -> None:
+    from . import mcp_client
+    await mcp_client.close_all()       # stops the server programs the app started
+
+
+def mcp_servers() -> list[dict]:
+    from . import mcp_client
+    return [mcp_client.public(s) for s in mcp_client.servers()]
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +131,8 @@ async def health() -> dict:
         "has_key": bool(api_key() or anthropic_api_key()),
         "has_openrouter_key": bool(api_key()),
         "has_anthropic_key": bool(anthropic_api_key()),
-        "tools": toolmod.catalogue(),
+        "tools": toolmod.catalogue(include_external=True),
+        "mcp_servers": mcp_servers(),
         "default_tools": defaults.get()["enabled_tools"],
         "defaults": defaults.get(),
         "static_levels": readers.STATIC_LEVELS,
@@ -171,7 +184,7 @@ async def read_chat(cid: str) -> dict:
         # Settings saved during the running turn are shown as they will apply.
         "config": s.pending_config.to_dict() if s and s.pending_config else row["config"],
         "config_pending": bool(s and s.pending_config),
-        "segments": [seg.to_dict() for seg in s.conv.segments] if s else [],
+        "segments": compacted.chat_segments(s.conv) if s else [],
         "compaction_log": row["compaction_log"],
         "usage": row["usage"],
         "stats": s.stats() if s else None,
@@ -180,6 +193,18 @@ async def read_chat(cid: str) -> dict:
         "queued": list(s.queue) if s else [],
         "cache": s.cache_clock() if s else None,
     }
+
+
+@app.get("/api/chats/{cid}/compacted/{summary_id}")
+async def read_compacted(cid: str, summary_id: str) -> dict:
+    """The original messages a compaction replaced, for the chat view (read only)."""
+    s = agent.get_session(cid)
+    if not s:
+        raise HTTPException(404, "no such chat")
+    try:
+        return compacted.originals(s.conv, summary_id)
+    except KeyError:
+        raise HTTPException(404, "no such compaction in this chat")
 
 
 @app.delete("/api/chats/{cid}")

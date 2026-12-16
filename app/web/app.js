@@ -103,7 +103,13 @@ function md(src) {
 }
 
 /* ------------------------------------------------------------- rendering */
-const wrapEl = () => S.renderId ? S.views.get(S.renderId) : $('#msgwrap');
+// S.renderHost: stored messages drawn somewhere else than at the end of a chat (renderInto).
+const wrapEl = () => S.renderHost || (S.renderId ? S.views.get(S.renderId) : $('#msgwrap'));
+
+function renderInto(host, chatId, fn) {
+  const previous = [S.renderHost, S.renderId]; S.renderHost = host; S.renderId = chatId;
+  try { fn(); } finally { [S.renderHost, S.renderId] = previous; }
+}
 
 function inChat(id, fn) {
   const previous = S.renderId; S.renderId = id;
@@ -118,7 +124,7 @@ function clearMessages() { activityViews.delete(wrapEl()); wrapEl().innerHTML = 
 function clearEmpty() { wrapEl()?.querySelector(':scope > .chat-empty')?.remove(); }
 
 function scrollDown(force) {
-  if (S.renderId && S.renderId !== S.chatId) return;
+  if (S.renderHost || (S.renderId && S.renderId !== S.chatId)) return;
   const m = $('#messages');
   if (force || m.scrollHeight - m.scrollTop - m.clientHeight < 250) m.scrollTop = m.scrollHeight;
 }
@@ -195,11 +201,48 @@ function addPlan(text) {
   wrapEl().appendChild(d); scrollDown(true);
 }
 
-function addSummary(text) {
-  const d = el('div', 'msg summary');
-  d.appendChild(el('div', 'role', '⎘ compacted history'));
-  const b = el('div', 'bubble'); b.innerHTML = md(text); d.appendChild(b);
-  const a = activity(); a.body.appendChild(d); a.notices++; activityLabel(a);
+/* A compaction: one folded line where the replaced messages were. Unfolding it loads them
+   from the archive and shows them again, for reading; the model's context stays compacted. */
+function addSummary(s) {
+  clearEmpty();
+  activityViews.delete(wrapEl());
+  const chat = S.renderId || S.chatId;
+  const info = s.compaction || {};
+  const d = el('details', 'compaction');
+  const head = el('summary');
+  head.append(el('span', 'cmp-title', 'Compacted'));
+  const meta = el('span', 'cmp-meta', info.count
+    ? `${info.count} items · ${fmt(info.tokens)} tok → ${fmt(s.original_tokens)} tok summary`
+    : 'earlier messages, replaced by a summary');
+  head.append(meta);
+  if (info.ts) head.append(el('span', 'cmp-when', new Date(info.ts * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })));
+  head.append(el('span', 'cmp-hint', 'show the originals'));
+  head.title = 'These messages were replaced by a summary. Unfold to read them again; the model keeps working from the summary.';
+  const body = el('div', 'cmp-body');
+  const summary = el('details', 'cmp-summary');
+  const text = el('div', 'bubble'); text.innerHTML = md(s.body || '');
+  summary.append(el('summary', '', 'The summary the model works from'), text);
+  const note = el('p', 'cmp-note', 'Loading the original messages…');
+  const originals = el('div', 'cmp-originals');
+  body.append(summary, note, originals);
+  d.append(head, body);
+  d.addEventListener('toggle', async () => {
+    if (!d.open || d.dataset.loaded) return;
+    d.dataset.loaded = '1';
+    try {
+      const data = await api(`/api/chats/${encodeURIComponent(chat)}/compacted/${encodeURIComponent(s.id)}`);
+      if (!info.count) meta.textContent = `${data.count} items · ${fmt(data.tokens)} tok → ${fmt(s.original_tokens)} tok summary`;
+      note.textContent = !data.count ? 'No original messages are stored for this compaction.'
+        : `The ${data.count} original items, for reading. They are not in the model's context.`
+          + (data.exact ? '' : ' This compaction is from before version 0.4.1: the items are matched by their position in the chat.')
+          + (data.missing ? ` ${data.missing} could not be read from disk.` : '');
+      renderInto(originals, chat, () => renderSegments(data.segments || []));
+    } catch (e) {
+      d.dataset.loaded = '';
+      note.textContent = 'The original messages could not be loaded: ' + String(e.message || e);
+    }
+  });
+  wrapEl().appendChild(d);
 }
 
 function argPreview(args) {
@@ -596,7 +639,7 @@ function renderSegments(segs) {
     if (s.kind === 'media') { addMedia(s); continue; }
     if (s.kind === 'tool_change') continue;  // deferred tools surfaced/removed (direct Anthropic API)
     if (s.kind === 'user') { pendingCards.clear(); addUser(s.body); continue; }
-    if (s.kind === 'summary') { addSummary(s.body); continue; }
+    if (s.kind === 'summary') { pendingCards.clear(); addSummary(s); continue; }
     if (s.kind === 'assistant_text') {
       pendingCards.clear();
       const a = addAssistant(); a.bubble.innerHTML = md(s.body); continue;
@@ -926,6 +969,10 @@ async function send(override, { scratchpad = false } = {}) {
         case 'tool_result': {
           if (ev.name?.startsWith('agent_') && S.chatId === id) refreshAgents(id);
           if (ev.name === 'scratchpad_write' && ev.ok) refreshScratchpad(id);
+          if (ev.name === 'mcp_add_server' && ev.ok) {
+            refreshMcp();
+            addNotice('The agent added an MCP server. It is not started: connect it in the <b>Tools</b> tab and tick the tools this chat may use.', 'routing');
+          }
           const c = cards.get(ev.id);
           if (!c && ev.name === 'plan' && !ev.ok) addNotice(`<b>plan</b> ${esc(ev.segment.body || '')}`, 'err');
           if (c) {
@@ -1590,48 +1637,222 @@ const TOOL_GROUPS = {
   files: 'Files', search: 'Search', shell: 'Shell', jobs: 'Background jobs', editing: 'Edit plans',
   documents: 'Documents', visual: 'Images & PDF pages', context: 'Context control', web: 'Web',
   browser: 'Browser research', agents: 'Delegation', 'research-web': 'Scholarly search',
-  research: 'Evidence', science: 'Experiments', latex: 'LaTeX', general: 'General', other: 'Other',
+  research: 'Evidence', science: 'Experiments', latex: 'LaTeX', mcp: 'MCP servers (add and list)',
+  general: 'General', other: 'Other',
 };
+
+/* Which tool groups are unfolded, remembered in this browser. The app's own groups start
+   folded; an MCP server starts unfolded, so a server the agent added shows what it brings. */
+function toolFolds() { try { return JSON.parse(localStorage.getItem('ctx.toolgroups') || '{}'); } catch (_) { return {}; } }
+function setToolFold(group, open) {
+  const folds = toolFolds(); folds[group] = open;
+  try { localStorage.setItem('ctx.toolgroups', JSON.stringify(folds)); } catch (_) {}
+}
+const toolQuery = () => ($('#tool-filter')?.value || '').trim().toLowerCase();
+
+function toolRow(t, on, locked) {
+  const row = el('label', 'toolrow');
+  const cb = el('input'); cb.type = 'checkbox'; cb.checked = on.has(t.name); cb.disabled = locked;
+  cb.onchange = () => setTools([t.name], cb.checked);
+  row.appendChild(cb);
+  row.appendChild(el('span', 'nm', t.external ? t.name.slice(('mcp__' + t.group.slice(4) + '__').length) : t.name));
+  if (t.external && !t.dangerous) { const w = el('span', 'note', 'reads'); w.title = 'The server marks this tool as read-only'; row.appendChild(w); }
+  else if (t.external) { const w = el('span', 'warn', 'acts outside'); w.title = 'Runs in a program or service outside the app; it may change things there'; row.appendChild(w); }
+  else if (t.dangerous) { const w = el('span', 'warn', 'writes'); w.title = 'Can change files, run commands or start work'; row.appendChild(w); }
+  else row.appendChild(el('span'));
+  if (t.description) row.appendChild(el('span', 'desc', t.description));
+  row.title = (t.external ? t.name + '\n' : '') + (t.description || t.name);
+  return row;
+}
+
+/* One foldable group: a line with "all" checkbox, label and count; the tools below it. */
+function toolGroupBox({ group, label, tools, on, locked, external = false, badges = [] }) {
+  const folds = toolFolds();
+  const box = el('details', 'toolgroup' + (external ? ' mcp' : ''));
+  box.open = toolQuery() ? true : (group in folds ? !!folds[group] : external);
+  box.addEventListener('toggle', () => { if (!toolQuery()) setToolFold(group, box.open); });
+  const title = el('summary', 'toolgroup-title');
+  const enabled = tools.filter(t => on.has(t.name)).length;
+  const all = el('input'); all.type = 'checkbox'; all.disabled = locked || !tools.length;
+  all.checked = !!tools.length && enabled === tools.length; all.indeterminate = enabled > 0 && enabled < tools.length;
+  all.setAttribute('aria-label', `Enable all ${label} tools`);
+  all.onclick = ev => ev.stopPropagation();          // the checkbox switches tools, the rest of the line folds
+  all.onchange = () => setTools(tools.map(t => t.name), all.checked);
+  title.append(all, el('span', 'lbl', label), ...badges, el('span', 'count', `${enabled}/${tools.length}`));
+  box.appendChild(title);
+  return box;
+}
 
 function renderTools() {
   const host = $('#toollist'); host.replaceChildren();
   const on = new Set(S.cfg?.enabled_tools || []);
   const locked = !S.cfg || S.delegated || S.streaming;
-  const query = ($('#tool-filter')?.value || '').trim().toLowerCase();
+  const query = toolQuery();
+  const matches = (t, label) => !query || `${t.name} ${t.description || ''} ${label}`.toLowerCase().includes(query);
+  const own = S.tools.filter(t => !t.external), outside = S.tools.filter(t => t.external);
+  $('#toolcount').textContent = S.tools.length ? `${S.tools.filter(t => on.has(t.name)).length} of ${S.tools.length} on` : '';
+
   const groups = new Map();
-  for (const t of S.tools) {
+  for (const t of own) {
     const g = t.group || 'other';
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(t);
   }
-  $('#toolcount').textContent = S.tools.length ? `${S.tools.filter(t => on.has(t.name)).length} of ${S.tools.length} on` : '';
+  const head = el('div', 'tool-section');
+  head.append(el('span', '', 'Built-in tools'));
+  const fold = open => {
+    for (const g of groups.keys()) setToolFold(g, open);
+    for (const s of S.mcp || []) setToolFold(s.group, open);
+    renderTools();
+  };
+  const openAll = el('button', 'linkbtn', 'Unfold all'), closeAll = el('button', 'linkbtn', 'Fold all');
+  openAll.type = closeAll.type = 'button'; openAll.onclick = () => fold(true); closeAll.onclick = () => fold(false);
+  const links = el('span', 'tool-folds'); links.append(openAll, closeAll); head.append(links);
+  host.appendChild(head);
+
+  let shownOwn = 0;
   for (const [group, tools] of groups) {
-    const shown = query ? tools.filter(t => `${t.name} ${t.description || ''} ${TOOL_GROUPS[group] || group}`.toLowerCase().includes(query)) : tools;
-    if (!shown.length) continue;
     const label = TOOL_GROUPS[group] || group.replace(/[-_]/g, ' ');
-    const enabled = tools.filter(t => on.has(t.name)).length;
-    const box = el('fieldset', 'toolgroup'), legend = el('legend'), title = el('label', 'toolgroup-title');
-    const all = el('input'); all.type = 'checkbox'; all.disabled = locked;
-    all.checked = enabled === tools.length; all.indeterminate = enabled > 0 && enabled < tools.length;
-    all.setAttribute('aria-label', `Enable all ${label} tools`);
-    all.onchange = () => setTools(tools.map(t => t.name), all.checked);
-    title.append(all, el('span', '', label), el('span', 'count', `${enabled}/${tools.length}`));
-    legend.appendChild(title); box.appendChild(legend);
-    for (const t of shown) {
-      const row = el('label', 'toolrow');
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = on.has(t.name); cb.disabled = locked;
-      cb.onchange = () => setTools([t.name], cb.checked);
-      row.appendChild(cb);
-      row.appendChild(el('span', 'nm', t.name));
-      if (t.dangerous) { const w = el('span', 'warn', 'writes'); w.title = 'Can change files, run commands or start work'; row.appendChild(w); }
-      else row.appendChild(el('span'));
-      if (t.description) row.appendChild(el('span', 'desc', t.description));
-      row.title = t.description || t.name;
-      box.appendChild(row);
-    }
+    const shown = tools.filter(t => matches(t, label));
+    if (!shown.length) continue;
+    shownOwn++;
+    const box = toolGroupBox({ group, label, tools, on, locked });
+    for (const t of shown) box.appendChild(toolRow(t, on, locked));
     host.appendChild(box);
   }
-  if (!host.children.length) host.appendChild(el('p', 'usage-note', query ? 'No tools match the filter.' : 'No tools available.'));
+  if (!shownOwn) host.appendChild(el('p', 'usage-note', query ? 'No built-in tools match the filter.' : 'No tools available.'));
+
+  // MCP servers: tools from outside the app, marked as such.
+  const ext = el('div', 'tool-section ext');
+  ext.innerHTML = `${icon('globe')}<span>MCP servers</span><span class="badge-mcp">external</span>`;
+  host.appendChild(ext);
+  host.appendChild(el('p', 'help', 'Tools of programs or services outside the app. A server starts only when you connect it, and each of its tools is off until you tick it here for this chat.'));
+  for (const s of S.mcp || []) {
+    const tools = outside.filter(t => t.group === s.group);
+    const shown = tools.filter(t => matches(t, 'mcp ' + s.name));
+    if (query && !shown.length && !`mcp ${s.name} ${s.target}`.toLowerCase().includes(query)) continue;
+    host.appendChild(mcpBox(s, tools, shown, on, locked));
+  }
+  if (!query) host.appendChild(mcpAddForm());
+}
+
+function mcpBox(s, tools, shown, on, locked) {
+  const badge = el('span', 'badge-mcp', 'MCP');
+  const state = el('span', 'mcp-state ' + s.state.replace(/ /g, '-'), s.state);
+  const box = toolGroupBox({ group: s.group, label: s.name, tools, on, locked, external: true, badges: [badge, state] });
+  const meta = el('div', 'mcp-meta');
+  const target = el('code', '', s.target); target.title = s.target;
+  meta.append(target);
+  const extra = [s.added_by === 'agent' ? 'added by the agent' : 'added by you'];
+  if (s.cwd) extra.push('starts in ' + s.cwd);
+  if (s.env.length) extra.push('environment: ' + s.env.join(', '));
+  if (s.headers.length) extra.push('headers: ' + s.headers.join(', '));
+  meta.append(el('span', '', extra.join(' · ')));
+  if (!s.approved) {
+    meta.append(el('span', 'mcp-warn', s.transport === 'http'
+      ? 'Not connected. Connecting calls the address above and lists its tools.'
+      : 'Not started. Connecting runs the command above on this computer and lists its tools.'));
+  }
+  if (s.error) meta.append(el('span', 'mcp-error', 'Could not connect: ' + s.error));
+  box.appendChild(meta);
+
+  const actions = el('div', 'mcp-actions');
+  const connect = el('button', 'btn sm' + (s.approved && !s.error ? '' : ' primary'), s.approved ? (s.error ? 'Try again' : 'Refresh tools') : 'Connect');
+  connect.type = 'button';
+  connect.onclick = async () => {
+    connect.disabled = true; connect.textContent = 'Connecting…';
+    try { applyMcp(await api(`/api/mcp/${encodeURIComponent(s.name)}/connect`, { method: 'POST' })); }
+    catch (e) { connect.disabled = false; connect.textContent = 'Connect'; meta.append(el('span', 'mcp-error', String(e.message || e))); }
+  };
+  const remove = el('button', 'btn sm ghost', 'Remove'); remove.type = 'button';
+  remove.onclick = async () => {
+    if (remove.dataset.armed !== '1') {               // two clicks, no dialog
+      remove.dataset.armed = '1'; remove.textContent = 'Click again to remove';
+      setTimeout(() => { if (remove.isConnected) { remove.dataset.armed = ''; remove.textContent = 'Remove'; } }, 4000);
+      return;
+    }
+    remove.disabled = true;
+    try { applyMcp(await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'DELETE' })); }
+    catch (e) { remove.disabled = false; meta.append(el('span', 'mcp-error', String(e.message || e))); }
+  };
+  actions.append(connect, remove);
+  box.appendChild(actions);
+  for (const t of shown) box.appendChild(toolRow(t, on, locked));
+  if (s.approved && !s.error && !tools.length) box.appendChild(el('p', 'usage-note', 'This server offers no tools.'));
+  return box;
+}
+
+function mcpAddForm() {
+  const box = el('details', 'toolgroup mcp mcp-add');
+  box.open = !!S.mcpAddOpen;
+  box.addEventListener('toggle', () => { S.mcpAddOpen = box.open; });
+  const title = el('summary', 'toolgroup-title');
+  title.append(el('span', 'lbl', 'Add an MCP server'));
+  box.appendChild(title);
+  const form = el('form', 'mcp-form');
+  const name = el('input'); name.type = 'text'; name.placeholder = 'e.g. files'; name.setAttribute('aria-label', 'Server name');
+  name.autocomplete = 'off'; name.spellcheck = false; name.maxLength = 24;
+  const target = el('input'); target.type = 'text'; target.placeholder = 'npx -y @some/server   or   https://…';
+  target.setAttribute('aria-label', 'Command line or address'); target.autocomplete = 'off'; target.spellcheck = false;
+  // Both optional, for a command: where it starts and what it finds in its environment.
+  const cwd = el('input'); cwd.type = 'text'; cwd.placeholder = 'the folder the command starts in';
+  cwd.setAttribute('aria-label', 'Working folder'); cwd.autocomplete = 'off'; cwd.spellcheck = false;
+  const env = el('textarea'); env.rows = 2; env.placeholder = 'one per line: NAME=value';
+  env.setAttribute('aria-label', 'Environment variables'); env.spellcheck = false;
+  // The tab is redrawn while a chat runs: what was typed stays.
+  const draft = S.mcpDraft || (S.mcpDraft = {});
+  for (const [key, field] of Object.entries({ name, target, cwd, env })) {
+    field.value = draft[key] || '';
+    field.addEventListener('input', () => { draft[key] = field.value; });
+  }
+  const add = el('button', 'btn sm primary', 'Add and connect'); add.type = 'submit';
+  const note = el('p', 'usage-note');
+  // A caption over each field: a filled field no longer shows its placeholder.
+  const field = (caption, input) => { const l = el('label', 'mcp-field'); l.append(el('span', '', caption), input); return l; };
+  form.append(field('Name', name), field('Command line or address', target),
+    field('Working folder (optional)', cwd), field('Environment variables (optional)', env), add);
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    note.className = 'usage-note'; note.textContent = '';
+    add.disabled = true;
+    try {
+      const vars = {};
+      for (const line of env.value.split('\n').map(l => l.trim()).filter(Boolean)) {
+        const at = line.indexOf('=');
+        if (at < 1) throw new Error(`Environment variables are written NAME=value; this line is not: ${line}`);
+        vars[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+      }
+      await api('/api/mcp', { method: 'POST', body: { name: name.value.trim(), target: target.value.trim(), cwd: cwd.value.trim(), env: vars } });
+      add.textContent = 'Connecting…';
+      S.mcpAddOpen = false; S.mcpDraft = {};
+      applyMcp(await api(`/api/mcp/${encodeURIComponent(name.value.trim())}/connect`, { method: 'POST' }));
+    } catch (e) {
+      add.disabled = false; add.textContent = 'Add and connect';
+      let text = String(e.message || e);
+      try { text = JSON.parse(text).detail || text; } catch (_) {}
+      note.className = 'usage-note err'; note.textContent = text;
+      refreshMcp(false);
+    }
+  };
+  box.append(form, note,
+    el('p', 'help', 'A command gets only PATH and a few system variables besides the ones given here. A Python server run from its sources (python -m package.module) finds its package when the working folder is the folder that holds it.'),
+    el('p', 'help', 'The agent can also add a server with mcp_add_server. It then appears here, not started, until you connect it.'));
+  return box;
+}
+
+function applyMcp(data) {
+  if (!data) return;
+  S.mcp = data.servers || [];
+  if (data.tools) S.tools = data.tools;
+  renderTools();
+}
+
+async function refreshMcp(render = true) {
+  try {
+    const data = await api('/api/mcp');
+    S.mcp = data.servers || []; S.tools = data.tools || S.tools;
+    if (render) renderTools();
+  } catch (_) {}
 }
 
 function setTools(names, enabled) {
@@ -2374,6 +2595,7 @@ function initSettingsButton() {
 /* ------------------------------------------------------------------ init */
 function applyHealth(h) {
   S.tools = h.tools || S.tools || [];
+  S.mcp = h.mcp_servers || S.mcp || [];
   if (h.backend_build !== 'ctxagent-curate-refs-v1' || h.restart_required || h.accounting_version !== 2) {
     $('#backend-status').className = 'banner';
     $('#backend-status').textContent = 'BACKEND RESTART REQUIRED. Browser refresh alone does not activate new code. Cost categories/cadence may be unavailable. Stop the Python server, restart it, then reload.';

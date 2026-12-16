@@ -37,7 +37,7 @@ from ..segments import (Conversation, Segment, K_SYSTEM, K_USER, K_SUMMARY, K_TO
                         K_TOOL_RESULT, K_MEDIA)
 from .deep_plan import groups
 from . import curate, economics
-from .. import tokens
+from .. import compacted, tokens
 
 INDEX_MAX_ENTRIES = 60
 
@@ -144,6 +144,7 @@ def compact(conv: Conversation, session_id: str, *, summary: str, until=None,
         raise ValueError(f"the summary ({summary_seg.tokens()} tok) is not smaller than what it "
                          f"replaces ({removed} tok): nothing gained")
     conv.archive_segments(victim_segs, session_id)
+    compacted.record(conv, summary_seg, victim_segs, removed)          # the chat view unfolds them
     conv.segments = segs[:head] + [summary_seg] + kept_segs + segs[cut:]
     st = conv.compaction_state
     st["turns_since_deep"] = 0

@@ -1330,14 +1330,19 @@ def openai_schema(names: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-def catalogue() -> list[dict[str, Any]]:
+def catalogue(include_external: bool = False) -> list[dict[str, Any]]:
     """The tools a user switches one by one. compact_context and curate_context are not in
     it: they come and go with self-steered context management (config.SELF_STEERED_TOOLS).
     Neither is document_call: the catalog's dispatcher for document and canvas operations
     where the provider has no native deferred tools (OpenRouter). The app adds it whenever
-    such an operation is on (AgentSession.tool_names)."""
+    such an operation is on (AgentSession.tool_names).
+
+    The tools of MCP servers (`external`) are only in it on request: "every tool on" for a
+    new chat, a profile or the defaults means the app's own tools. A server's tools are off
+    until the user ticks them in a chat (mcp_client)."""
     from .config import SELF_STEERED_TOOLS
     from .document_catalog import DISPATCHER
+    from .mcp_client import is_external
     return [
         {
             "name": s.name,
@@ -1345,9 +1350,11 @@ def catalogue() -> list[dict[str, Any]]:
             "group": s.group,
             "dangerous": s.dangerous,
             "needs_ctx": s.needs_ctx,
+            "external": is_external(s),
         }
         for s in REGISTRY.values()
         if s.name not in SELF_STEERED_TOOLS and s.name != DISPATCHER
+        and (include_external or not is_external(s))
     ]
 
 
@@ -1385,5 +1392,10 @@ from .canvas_tools import register as _register_canvas, CANVAS_TOOLS
 _register_canvas(REGISTRY, ToolSpec, ToolResult, ToolError, _p)
 DEFAULT_TOOLS.extend(CANVAS_TOOLS)
 
-# A new chat has every tool the user can switch on (the list above keeps its order first).
+# MCP: the agent's two tools, and the tools of the servers the user has connected.
+from .mcp_client import register as _register_mcp
+_register_mcp(REGISTRY, ToolSpec, ToolResult, ToolError, _p)
+
+# A new chat has every tool of the app the user can switch on (the list above keeps its
+# order first). The tools of MCP servers are not among them: catalogue() leaves them out.
 DEFAULT_TOOLS.extend(t["name"] for t in catalogue() if t["name"] not in DEFAULT_TOOLS)

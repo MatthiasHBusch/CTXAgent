@@ -66,7 +66,8 @@ def main(argv: list[str]) -> int:
     checks["tokenizer"] = tokens._ENC is not None and tokens.count("hello world") == 2
     # Imported lazily by the app, so a bundle without them only fails at first use: the
     # direct Anthropic API (bare Claude ids) and the credential store (Settings > API keys).
-    for name, module in (("anthropic_sdk", "anthropic"), ("keyring", "keyring")):
+    for name, module in (("anthropic_sdk", "anthropic"), ("keyring", "keyring"),
+                         ("mcp_stdio", "mcp.client.stdio"), ("mcp_http", "mcp.client.streamable_http")):
         try:
             __import__(module)
             checks[name] = True

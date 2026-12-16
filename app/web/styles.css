@@ -427,6 +427,36 @@ details.disclosure > summary:hover { color: var(--fg); }
 .msg.assistant .bubble > :last-child { margin-bottom: 0; }
 .msg.assistant.plan > .role { color: var(--info); }
 .msg.assistant.plan .bubble { border-left: 2px solid var(--info); padding-left: 26px; }
+/* A compaction in the chat: one folded line; unfolded, the messages it replaced. */
+.compaction {
+  margin: 6px 0 18px; border: 1px dashed color-mix(in srgb, var(--frozen) 55%, var(--border));
+  border-radius: var(--radius); background: color-mix(in srgb, var(--frozen) 6%, var(--bg-elev)); color: var(--fg-muted);
+}
+.compaction > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  min-height: 36px; padding: 6px 12px; border-radius: var(--radius); font-size: var(--fs-sm);
+  white-space: nowrap; overflow: hidden;
+}
+.compaction > summary::-webkit-details-marker { display: none; }
+.compaction > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+  border-right: 1.75px solid currentColor; border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg); transition: transform .15s var(--ease);
+}
+.compaction[open] > summary::before { transform: rotate(45deg); }
+.compaction > summary:hover { background: var(--bg-hover); color: var(--fg); }
+.cmp-title { font-weight: 650; color: var(--fg); flex: none; }
+.cmp-meta, .cmp-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-subtle); font-family: var(--font-mono); font-size: var(--fs-2xs); }
+.cmp-when { flex: none; }
+.cmp-hint { margin-left: auto; flex: none; font-size: var(--fs-2xs); color: var(--fg-subtle); }
+.compaction[open] > summary .cmp-hint { display: none; }
+.cmp-body { padding: 4px 12px 10px; border-top: 1px dashed color-mix(in srgb, var(--frozen) 40%, var(--border)); }
+.cmp-summary { margin: 8px 0; font-size: var(--fs-sm); }
+.cmp-summary > summary { cursor: pointer; color: var(--fg-muted); }
+.cmp-summary > .bubble { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); }
+.cmp-note { margin: 8px 0; font-size: var(--fs-2xs); color: var(--fg-subtle); }
+.cmp-originals { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--frozen) 45%, var(--border)); }
+.cmp-originals:empty { display: none; }
 .msg.summary .role { color: var(--info); }
 .msg.summary .bubble {
   padding: 12px 14px; font-size: var(--fs-sm); color: var(--fg-muted);
@@ -768,17 +798,70 @@ details.disclosure > summary:hover { color: var(--fg); }
 
 /* Tools tab */
 .tool-filter { margin: 0 0 10px; }
+.tool-section {
+  display: flex; align-items: center; gap: 8px; margin: 16px 0 6px;
+  font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--fg-muted);
+}
+#toollist > .tool-section:first-child { margin-top: 0; }
+.tool-section .ic { width: 14px; height: 14px; }
+.tool-section.ext { color: var(--info); padding-top: 12px; border-top: 1px solid var(--border); }
+.tool-folds { margin-left: auto; display: flex; gap: 10px; }
+.linkbtn {
+  background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 400; letter-spacing: 0;
+  text-transform: none; font-size: var(--fs-2xs); color: var(--fg-subtle);
+}
+.linkbtn:hover { color: var(--fg); text-decoration: underline; }
 .toolgroup {
-  margin: 0 0 10px; padding: 4px 4px 6px; min-width: 0;
+  margin: 0 0 6px; padding: 2px 4px; min-width: 0;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev);
 }
-.toolgroup > legend { float: left; width: 100%; padding: 0; margin: 0; }
-.toolgroup > legend + * { clear: both; }
+.toolgroup[open] { padding-bottom: 6px; }
 .toolgroup-title {
-  display: flex; align-items: center; gap: 9px; padding: 6px 8px; cursor: pointer;
+  display: flex; align-items: center; gap: 9px; padding: 6px 8px; cursor: pointer; list-style: none;
   font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted);
+  border-radius: var(--radius-sm);
 }
+.toolgroup-title::-webkit-details-marker { display: none; }
+.toolgroup-title:hover { background: var(--bg-hover); }
+.toolgroup-title::before {
+  content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 2px 1px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform .15s var(--ease);
+}
+.toolgroup[open] > .toolgroup-title::before { transform: rotate(45deg); }
+.toolgroup-title .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolgroup-title .count { margin-left: auto; }
+/* MCP servers: tools from outside the app. Dashed frame, coloured edge, a badge. */
+.toolgroup.mcp {
+  border-style: dashed; border-color: color-mix(in srgb, var(--info) 50%, var(--border));
+  border-left: 3px solid var(--info); background: color-mix(in srgb, var(--info) 5%, var(--bg-elev));
+}
+.toolgroup.mcp .toolgroup-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); color: var(--fg); }
+.toolgroup.mcp-add { border-left-style: dashed; background: transparent; }
+.toolgroup.mcp-add .toolgroup-title { color: var(--fg-muted); font-weight: 600; }
+.badge-mcp {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: none; color: var(--info);
+  padding: 0 5px; line-height: 16px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 55%, var(--border));
+}
+.mcp-state { flex: none; font-size: 10px; font-weight: 600; color: var(--fg-subtle); white-space: nowrap; }
+.mcp-state.connected, .mcp-state.ready { color: var(--ok); }
+.mcp-state.waiting-for-approval { color: var(--warn); }
+.mcp-state.error { color: var(--danger); }
+.mcp-meta { display: grid; gap: 3px; padding: 2px 8px 6px; font-size: var(--fs-2xs); color: var(--fg-subtle); line-height: 1.45; }
+.mcp-meta code { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); overflow-wrap: anywhere; }
+.mcp-warn { color: var(--warn); }
+.mcp-error { color: var(--danger); overflow-wrap: anywhere; }
+.mcp-actions { display: flex; gap: 6px; padding: 0 8px 6px; }
+.mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 4px 8px; }
+.mcp-form .btn { justify-self: start; }
+.mcp-form textarea { min-height: 44px; }
+.mcp-field { display: grid; gap: 2px; min-width: 0; }
+.mcp-field > span { font-size: var(--fs-2xs); color: var(--fg-muted); }
+.toolgroup.mcp-add > .help, .toolgroup.mcp-add > .usage-note { margin: 4px 8px; }
+.toolrow .note {
+  font-size: 10px; font-weight: 600; color: var(--fg-subtle); padding: 0 5px; line-height: 16px; border-radius: 4px;
+  border: 1px solid var(--border);
+}
 .toolrow {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; align-items: center;
   padding: 5px 8px; border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer;

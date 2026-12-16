@@ -13,10 +13,10 @@ it, not to this folder.
 ## Download and install
 
 Installers are attached to the GitHub release
-[**app-v0.3.2**](https://github.com/MatthiasHBusch/CTXAgent/releases/tag/app-v0.3.2), together
+[**app-v0.4.1**](https://github.com/MatthiasHBusch/CTXAgent/releases/tag/app-v0.4.1), together
 with `SHA256SUMS.txt`.
 
-**Windows 10/11 (x64):** `CTXAgent-Setup-0.3.2.exe`
+**Windows 10/11 (x64):** `CTXAgent-Setup-0.4.1.exe`
 
 - Installs for the current user, no administrator rights needed
   (`%LOCALAPPDATA%\Programs\CTXAgent`, Start-menu entry, optional desktop icon). Uninstall in
@@ -26,11 +26,11 @@ with `SHA256SUMS.txt`.
   in your web browser instead.
 
 **Linux (x86_64, glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36, Mint 21 or newer):**
-`CTXAgent-0.3.2-linux-x86_64.tar.gz`
+`CTXAgent-0.4.1-linux-x86_64.tar.gz`
 
 ```bash
-tar xzf CTXAgent-0.3.2-linux-x86_64.tar.gz
-cd CTXAgent-0.3.2-linux-x86_64
+tar xzf CTXAgent-0.4.1-linux-x86_64.tar.gz
+cd CTXAgent-0.4.1-linux-x86_64
 ./install.sh                  # no root; add --desktop-icon for a launcher on the desktop
 ```
 
@@ -40,7 +40,7 @@ Start CTXAgent from the app menu or run `ctxagent`. The window needs NSS
 [`packaging/linux/README.txt`](packaging/linux/README.txt) has the details and the uninstaller.
 
 Check a download: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux) or
-`Get-FileHash CTXAgent-Setup-0.3.2.exe` (PowerShell) against `SHA256SUMS.txt`.
+`Get-FileHash CTXAgent-Setup-0.4.1.exe` (PowerShell) against `SHA256SUMS.txt`.
 
 ## First steps
 
@@ -56,6 +56,9 @@ Check a download: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux) or
    700k context window, unlimited output, self-managed context with deep compaction as a
    safety net at 90 % of the window, and every tool on. Settings save as you change them;
    while the agent works they apply at its next model request.
+4. **MCP servers (optional).** The **Tools** tab can add external MCP servers. A server starts
+   only when you connect it there, and each of its tools is off until you tick it for a chat.
+   [MCP_SERVERS.md](MCP_SERVERS.md) has the details.
 
 **Which model.** The self-managed context currently works best with **Claude Opus 5.5** and
 **Claude Fable 5.2**. In a replay test of the review hint on six models (November 2026) these
@@ -104,7 +107,8 @@ Tests: `python -m tests.run_all`.
   [DOCUMENT_WORKSPACE.md](DOCUMENT_WORKSPACE.md),
   [CANVAS_AND_SCRATCHPAD.md](CANVAS_AND_SCRATCHPAD.md),
   [AGENTS_AND_BROWSING.md](AGENTS_AND_BROWSING.md), [FLEX_PRICING.md](FLEX_PRICING.md),
-  [SMART_SEARCH.md](SMART_SEARCH.md), [REVIEW_HINT.md](REVIEW_HINT.md) (which models act on the
+  [SMART_SEARCH.md](SMART_SEARCH.md), [MCP_SERVERS.md](MCP_SERVERS.md) (tools of external MCP
+  servers), [REVIEW_HINT.md](REVIEW_HINT.md) (which models act on the
   context review hint).
 - Design notes: [RESEARCH.md](RESEARCH.md), [MODELS.md](MODELS.md),
   [FREEZE_REVIEW.md](FREEZE_REVIEW.md), [COMPACTION_CADENCE.md](COMPACTION_CADENCE.md),

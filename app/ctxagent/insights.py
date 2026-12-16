@@ -53,6 +53,7 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
                 "document_xlsx_inspect", "document_mesh_inspect", "latex_inspect", "latex_diagnostics",
                 "environment_report"),
     "search": ("glob_search", "grep_search", "smart_search"),
+    "mcp": ("mcp_add_server", "mcp_list_servers"),
     "shell": ("run_command", "run_script", "start_job", "job_status", "job_wait", "list_jobs", "read_job_log", "cancel_job",
               "latex_build"),
     "context": ("recall", "pin", "compact_context", "curate_context", "context_report"),

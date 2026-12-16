@@ -21,7 +21,7 @@ from __future__ import annotations
 import time
 
 from ..segments import Conversation, Segment, K_SYSTEM, K_TOOL_CALL, K_TOOL_RESULT, K_SUMMARY
-from .. import tokens
+from .. import compacted, tokens
 from . import summarize, deep_plan
 
 
@@ -210,6 +210,7 @@ class CompactionEngine:
             return {"tier": "3-deep", "error": "Summary would not reduce context; original context retained",
                     "freed": 0, "target_tokens": plan['target_tokens'], "fixed_tokens": plan['fixed_tokens']}
         conv.archive_segments(victims, self.session_id)
+        compacted.record(conv, summary_seg, victims, freed_estimate)   # the chat view unfolds them
         head = 0
         while head < len(retained) and retained[head].kind == K_SYSTEM:
             head += 1
