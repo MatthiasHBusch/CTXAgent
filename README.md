@@ -12,7 +12,7 @@ OpenCode on 100–212-turn coding sessions and on hard sessions of SWE-bench Pro
 Terminal-Bench 4.0 and SciCode-Verified tasks, and every result row the paper reports.
 
 **Paper:** *CTXAgent: Self-Controlled Context Management of LLM Agents* (Busch, Tacke, Aydin,
-Feiler, Cyron, 2026; preprint identifier to follow).
+Feiler, Cyron, 2026), [arXiv:2610.34425](https://arxiv.org/abs/2610.34425).
 
 Two findings, in one sentence each:
 

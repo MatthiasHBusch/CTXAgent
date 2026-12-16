@@ -38,4 +38,6 @@ preferred-citation:
       given-names: Christian J.
   year: 2026
   journal: "arXiv preprint"
-  notes: "Preprint identifier to be added on submission."
+  doi: "10.48550/arXiv.2610.34425"
+  url: "https://arxiv.org/abs/2610.34425"
+  notes: "arXiv:2610.34425"
