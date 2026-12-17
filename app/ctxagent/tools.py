@@ -613,7 +613,8 @@ async def t_recall(sb: Sandbox, segment_id: str) -> ToolResult:  # pragma: no co
 
 # compact_context too (agent-directed compaction; compaction/manual.py).
 # (prepare_arguments checks a call against this signature: it names what the handler takes.)
-async def t_compact_context(sb: Sandbox, summary: str = "", until=None) -> ToolResult:  # pragma: no cover
+async def t_compact_context(sb: Sandbox, summary: str = "", until=None, add_notes=None,
+                            drop_notes=None) -> ToolResult:  # pragma: no cover
     raise ToolError("compact_context is handled by the agent loop")
 
 
@@ -1092,12 +1093,19 @@ _reg(ToolSpec(
     "Replace the history up to an item by your summary. `until` counts back like a "
     "curate_context reference: 1 is your newest tool result, tool call or answer before this "
     "call. A tool batch is not split: a cut inside one moves before it. The summary is followed "
-    "by an index of the replaced tool results with their recall ids.",
+    "by an index of the replaced tool results with their recall ids. The same call keeps the "
+    "session notes, the lines under 'Session notes' at the end of the system prompt: add_notes "
+    "appends lines, drop_notes removes the lines quoted. With notes and no summary, only the "
+    "notes change.",
     _p({
         "summary": {"type": "string"},
         "until": {"type": "integer", "minimum": 1,
                   "description": "Last item replaced. Default: everything before the newest user message."},
-    }, ["summary"]),
+        "add_notes": {"type": "array", "items": {"type": "string"},
+                      "description": "Session notes to add, one short line each."},
+        "drop_notes": {"type": "array", "items": {"type": "string"},
+                       "description": "Session notes to remove: each by its text or its first words."},
+    }, []),
     t_compact_context, "context",
 ))
 
@@ -1395,6 +1403,10 @@ DEFAULT_TOOLS.extend(CANVAS_TOOLS)
 # MCP: the agent's two tools, and the tools of the servers the user has connected.
 from .mcp_client import register as _register_mcp
 _register_mcp(REGISTRY, ToolSpec, ToolResult, ToolError, _p)
+
+# Memory files, projects and the chat's folder (memory.py).
+from .memory_tools import register as _register_memory
+_register_memory(REGISTRY, ToolSpec, ToolResult, ToolError, _p)
 
 # A new chat has every tool of the app the user can switch on (the list above keeps its
 # order first). The tools of MCP servers are not among them: catalogue() leaves them out.

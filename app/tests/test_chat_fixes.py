@@ -103,7 +103,8 @@ class FixTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         new = store.get_chat(response.json()['id'])
         self.assertNotEqual(new['id'], cid)
-        self.assertEqual(new['config'], cfg)
+        # Every setting, except the session notes: they belong to the chat they were written in.
+        self.assertEqual(new['config'], {**cfg, 'system_prompt': ''})
         self.assertEqual(new['title'], 'New chat')
         self.assertEqual(new['conversation']['segments'], [])
         self.assertNotIn('frozen_upto', new['conversation'])

@@ -68,10 +68,10 @@ class ChatHierarchyTests(unittest.IsolatedAsyncioTestCase):
         rows = store.list_chats()
         self.assertEqual(rows, [
             {'id': new, 'title': 'Agent: not actually delegated', 'created_at': 19,
-             'updated_at': 20, 'model': 'offline-test', 'usage': usage,
+             'updated_at': 20, 'model': 'offline-test', 'project': '', 'usage': usage,
              'agent_parent': None, 'agent_root': None},
             {'id': old, 'title': 'Main', 'created_at': 9, 'updated_at': 10,
-             'model': None, 'usage': {}, 'agent_parent': None, 'agent_root': None},
+             'model': None, 'project': '', 'usage': {}, 'agent_parent': None, 'agent_root': None},
         ])
         self.assertEqual({cid: store.get_chat(cid) for cid in before}, before)
         with store._conn() as db:
@@ -99,7 +99,7 @@ class ChatHierarchyTests(unittest.IsolatedAsyncioTestCase):
             other_child: (other_root, other_root),
         })
         self.assertTrue(all(set(row) == {
-            'id', 'title', 'created_at', 'updated_at', 'model', 'usage',
+            'id', 'title', 'created_at', 'updated_at', 'model', 'project', 'usage',
             'agent_parent', 'agent_root'} for row in rows))
 
     def test_missing_and_deleted_parent_or_root_metadata_is_retained(self):

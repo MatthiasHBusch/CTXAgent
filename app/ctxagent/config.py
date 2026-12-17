@@ -294,6 +294,10 @@ class SessionConfig:
     #: a label: the chat keeps its own full snapshot, and "modified" is computed
     #: by comparing that snapshot with the profile. "" = no profile.
     profile_id: str = ""
+    #: The project this chat belongs to (memory.py: a project is its memory file), "" = none.
+    #: A chat in a project works in the project's folders: `workdirs` follows them
+    #: (AgentSession._sync_project).
+    project: str = ""
 
     def effective_summary_model(self) -> str:
         """The model that runs compaction and LLM summaries for this chat.
@@ -367,6 +371,7 @@ class SessionConfig:
             "agent_max_depth": self.agent_max_depth,
             "agent_timeout_seconds": self.agent_timeout_seconds,
             "profile_id": self.profile_id,
+            "project": self.project,
         }
 
     @classmethod
@@ -382,6 +387,9 @@ class SessionConfig:
         profile_id = d.get("profile_id") or ""
         if not isinstance(profile_id, str) or len(profile_id) > 64:
             raise ValueError("profile_id must be a short string")
+        project = d.get("project") or ""
+        if not isinstance(project, str) or len(project) > 64:
+            raise ValueError("project must be a project id")
         return cls(
             model=d.get("model", DEFAULT_MODEL),
             context_window=int(d.get("context_window", 700_000)),
@@ -397,6 +405,7 @@ class SessionConfig:
             compaction=(CompactionConfig.from_dict(d["compaction"]) if d.get("compaction") is not None
                         else new_chat_compaction()),
             profile_id=profile_id,
+            project=project,
             **limits,
         )
 

@@ -110,8 +110,11 @@ class GuidancePromptTests(unittest.TestCase):
         self.assertTrue(live.startswith(default.split(agentmod.MANAGE_MARKER)[0]))
         # A few lines at most (the default explains the curate references since 2026-11-10 and
         # says to close live views together with a curate since 2026-11-11, and names the two
-        # review points of the standard minimal workflow since 2026-11-18).
-        self.assertLess(abs(tokens.count(live) - tokens.count(default)), 300)
+        # review points of the standard minimal workflow since 2026-11-18, and the session notes
+        # that compact_context keeps since 2026-12-17).
+        self.assertLess(abs(tokens.count(live) - tokens.count(default)), 450)
+        self.assertIn('writes them (add_notes, drop_notes)', default)
+        self.assertNotIn('Session notes', live)
         self.assertIn('two points where a context review makes sense', default)
         self.assertIn('Facts the user stated', live)
         self.assertEqual(set(agentmod.GUIDANCE_SECTIONS) | {'default'}, set(GUIDANCE))

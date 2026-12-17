@@ -593,7 +593,7 @@
     sys.value = cfg.system_prompt || '';
     sys.dataset.path = 'system_prompt'; sys.dataset.kind = 'string';
     form.append(h('fieldset', {class: 'pi-group'}, h('legend', {text: 'Instructions'}),
-      h('div', {class: 'pi-field'}, h('label', {for: 'pi-f-system_prompt', text: 'System prompt addition'}), sys)));
+      h('div', {class: 'pi-field'}, h('label', {for: 'pi-f-system_prompt', text: 'Session notes a new chat starts with'}), sys)));
 
     // Tools
     const enabled = new Set(cfg.enabled_tools || []);

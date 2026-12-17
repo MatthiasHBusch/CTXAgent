@@ -340,7 +340,8 @@ READ_ONLY_TOOLS = frozenset({'read_file','list_dir','glob_search','grep_search',
  'context_report','document_open','document_close','document_list','job_status','list_jobs',
  'read_job_log','environment_report','latex_inspect','scholarly_search','doi_lookup',
  'agent_start','agent_status','agent_result','agent_wait','agent_list','agent_cancel','agent_send',
- 'web_search','web_open','web_find','fetch_url','scratchpad_read'})
+ 'web_search','web_open','web_find','fetch_url','scratchpad_read',
+ 'memory_read','memory_search','memory_projects'})
 
 
 def cost_summary(owner):

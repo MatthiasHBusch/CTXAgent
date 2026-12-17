@@ -190,6 +190,9 @@ class Segment:
     observation: dict[str, Any] = field(default_factory=dict)
     images: list[dict[str, Any]] = field(default_factory=list)
     reasoning_details: list[dict[str, Any]] = field(default_factory=list)
+    # reasoning tokens the provider reported for this response (0 = unknown): what it counts
+    # for the opaque blocks above when they are sent back (tokens.note_reasoning)
+    reasoning_tokens: int = 0
 
     # compaction bookkeeping
     state: str = S_ORIGINAL
@@ -206,6 +209,8 @@ class Segment:
 
     def __post_init__(self) -> None:
         self._tok_cache: tuple[int, int] | None = None
+        if self.reasoning_tokens and self.reasoning_details:
+            tokens.note_reasoning(self.reasoning_details, self.reasoning_tokens)
         if not self.original_tokens:
             self.original_tokens = self.tokens()
 
@@ -316,6 +321,7 @@ class Segment:
             "observation": self.observation,
             "images": self.images,
             "reasoning_details": self.reasoning_details,
+            "reasoning_tokens": self.reasoning_tokens,
             "state": self.state,
             "original_body": self.original_body,
             "original_tokens": self.original_tokens,
@@ -345,6 +351,7 @@ class Segment:
             observation=d.get("observation") or {},
             images=d.get("images") or [],
             reasoning_details=d.get("reasoning_details") or [],
+            reasoning_tokens=int(d.get("reasoning_tokens") or 0),
             state=d.get("state", S_ORIGINAL),
             original_body=d.get("original_body"),
             original_tokens=int(d.get("original_tokens") or 0),
@@ -354,6 +361,11 @@ class Segment:
             pin_until_batch=(int(d["pin_until_batch"]) if d.get("pin_until_batch") is not None else None),
             note=d.get("note", ""),
         )
+        if ("reasoning_tokens" not in d and seg.state == S_ORIGINAL
+                and tokens.has_fitted_opaque(seg.reasoning_details)):
+            # stored before opaque blocks were counted at the provider's size: the stored
+            # original would show the difference as tokens saved by compaction
+            seg.original_tokens = seg.tokens()
         return seg
 
     # -- UI summary --------------------------------------------------------

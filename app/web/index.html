@@ -37,6 +37,7 @@
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="m12 16.5 3.5-4.5"/><path d="M3.5 19.5h17"/></symbol>
   <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="6.5" ry="2.5"/><path d="M5.5 6.5v5c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-5"/><path d="M5.5 11.5v5c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-5"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h6.5L18 8v12.5H7z"/><path d="M13.5 3.5V8H18"/><path d="M9.5 12.5h5M9.5 16h5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5.5 4.5H16a2 2 0 0 1 2 2v13H7.5a2 2 0 0 1-2-2z"/><path d="M5.5 17.5a2 2 0 0 1 2-2H18"/><path d="M9 8.5h5.5"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z"/></symbol>
   <symbol id="i-agents" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.2"/><circle cx="5.5" cy="18" r="2.2"/><circle cx="18.5" cy="18" r="2.2"/><path d="M12 7.7v3.8M12 11.5l-5.3 4.7M12 11.5l5.3 4.7"/></symbol>
   <symbol id="i-toolbox" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="11" rx="1.5"/><path d="M9 8V5.5h6V8M3.5 12.5h17M10.5 12.5v2h3v-2"/></symbol>
@@ -76,6 +77,9 @@
     <div class="sidebar-actions">
       <button type="button" class="newchat" id="btn-new">
         <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New chat</span>
+      </button>
+      <button type="button" class="newchat newproject" id="btn-newproject" title="New project: a memory file and folders that several chats share" aria-label="New project">
+        <svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><svg class="ic plus" aria-hidden="true"><use href="#i-plus"/></svg>
       </button>
     </div>
     <div class="chat-search">
@@ -379,6 +383,40 @@
         </section>
       </div>
 
+      <!-- MEMORY -->
+      <div class="tabpane" id="pane-memory" role="tabpanel" aria-labelledby="tab-memory">
+        <section class="sect">
+          <h3 class="sect-title">Session notes <span class="count" id="notes-count"></span></h3>
+          <div class="field">
+            <label for="f-sys" class="sr-only">Session notes</label>
+            <textarea id="f-sys" rows="7" spellcheck="false" placeholder="One note per line: facts that matter for this whole chat, beyond the current task."></textarea>
+          </div>
+          <p class="help">The notes are part of this chat's system prompt: every request carries them and no compaction removes them. The agent adds and drops lines when it compacts. Saving a change invalidates the provider's cache: the next request sends the whole conversation again at the cache-write price.</p>
+          <div class="mem-actions">
+            <span class="save-state manual" id="notes-state" role="status" aria-live="polite"></span>
+            <button type="button" class="btn sm" id="btn-notes-discard" disabled>Discard</button>
+            <button type="button" class="btn sm primary" id="btn-notes-save" disabled>Save notes</button>
+          </div>
+        </section>
+        <section class="sect">
+          <h3 class="sect-title">Project memory <span class="count" id="mem-project-count"></span></h3>
+          <div id="mem-project"></div>
+        </section>
+        <section class="sect">
+          <h3 class="sect-title">Global memory <span class="count" id="mem-global-count"></span></h3>
+          <div id="mem-global"></div>
+        </section>
+        <section class="sect">
+          <h3 class="sect-title">Search the memory</h3>
+          <div class="tool-filter">
+            <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="mem-search" type="search" placeholder="Search all memory files (Enter)" aria-label="Search all memory files" autocomplete="off" spellcheck="false">
+          </div>
+          <div id="mem-results"></div>
+          <div id="mem-search-settings"></div>
+        </section>
+      </div>
+
       <!-- MODEL & CHAT SETTINGS -->
       <div class="tabpane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings">
         <p class="lead">These settings belong to this chat. Save to apply them; a new chat copies the selected chat's saved settings.</p>
@@ -515,14 +553,6 @@
           </div>
         </fieldset>
 
-        <fieldset class="group">
-          <legend>System prompt additions</legend>
-          <div class="field">
-            <label for="f-sys" class="sr-only">System prompt additions</label>
-            <textarea id="f-sys" rows="5" placeholder="Project conventions, house style, constraints…"></textarea>
-          </div>
-        </fieldset>
-
         <div class="pane-actions">
           <span class="save-state" id="cfg-state" role="status" aria-live="polite"></span>
           <button type="button" class="btn" id="btn-defaults" title="Use this chat's settings, Engine and Tools as the defaults for new chats">Use as new-chat defaults</button>
@@ -653,6 +683,9 @@
       <button type="button" class="tab" data-tab="tools" id="tab-tools" role="tab" aria-selected="false" aria-controls="pane-tools" tabindex="-1" title="Tools and working directories">
         <svg class="ic" aria-hidden="true"><use href="#i-toolbox"/></svg><span>Tools</span>
       </button>
+      <button type="button" class="tab" data-tab="memory" id="tab-memory" role="tab" aria-selected="false" aria-controls="pane-memory" tabindex="-1" title="Memory: session notes, project and global memory">
+        <svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Memory</span>
+      </button>
       <button type="button" class="tab" data-tab="settings" id="tab-settings" role="tab" aria-selected="false" aria-controls="pane-settings" tabindex="-1" title="Model and chat settings">
         <svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Model</span>
       </button>
@@ -668,6 +701,7 @@
 <div id="toasts"></div>
 <script src="/static/vendor/markdown-it-15.0.2.min.js" integrity="sha256-Y1lyuYUijor58BQ2R8aGFrejuwn2lG5+SlLkPc9ee+U="></script>
 <script src="/static/markdown.js"></script>
+<script src="/static/memory.js"></script>
 <script src="/static/app.js"></script>
 <!-- App-level Settings modal (API keys, profiles, appearance); optional, a 404 is harmless. -->
 <script src="/static/settings.js" defer></script>

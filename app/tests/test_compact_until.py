@@ -119,7 +119,7 @@ class Session(unittest.TestCase):
 
     def test_schema(self):
         spec = next(t for t in self.s.tool_schema() if t['function']['name'] == 'compact_context')['function']
-        self.assertEqual(list(spec['parameters']['properties']), ['summary', 'until'])
+        self.assertEqual(list(spec['parameters']['properties']), ['summary', 'until', 'add_notes', 'drop_notes'])
         self.assertIn('curate_context reference', spec['description'])
 
     def test_tool(self):

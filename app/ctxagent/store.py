@@ -91,6 +91,7 @@ def list_chats() -> list[dict[str, Any]]:
             "created_at": r["created_at"],
             "updated_at": r["updated_at"],
             "model": cfg.get("model"),
+            "project": cfg.get("project") or "",
             "usage": json.loads(r["usage"] or "{}"),
             "agent_parent": r["agent_parent"],
             "agent_root": r["agent_root"],
@@ -142,6 +143,19 @@ def save_chat(
     vals.append(cid)
     with _conn() as c:
         c.execute(f"UPDATE chats SET {','.join(sets)} WHERE id=?", vals)
+
+
+def clear_project(pid: str) -> int:
+    """Chats of a project that is gone become chats without a project (their age stays)."""
+    changed = 0
+    with _conn() as c:
+        for r in c.execute("SELECT id,config FROM chats").fetchall():
+            cfg = json.loads(r["config"])
+            if cfg.get("project") == pid:
+                cfg["project"] = ""
+                c.execute("UPDATE chats SET config=? WHERE id=?", (json.dumps(cfg, ensure_ascii=False), r["id"]))
+                changed += 1
+    return changed
 
 
 def delete_chat(cid: str) -> None:

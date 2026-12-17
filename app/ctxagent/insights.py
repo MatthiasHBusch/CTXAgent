@@ -54,6 +54,8 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
                 "environment_report"),
     "search": ("glob_search", "grep_search", "smart_search"),
     "mcp": ("mcp_add_server", "mcp_list_servers"),
+    "memory": ("memory_read", "memory_search", "memory_write", "memory_delete", "memory_projects",
+               "project_assign", "workspace_folder"),
     "shell": ("run_command", "run_script", "start_job", "job_status", "job_wait", "list_jobs", "read_job_log", "cancel_job",
               "latex_build"),
     "context": ("recall", "pin", "compact_context", "curate_context", "context_report"),

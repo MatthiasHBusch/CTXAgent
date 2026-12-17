@@ -36,6 +36,7 @@ LOADED_SOURCE_FINGERPRINT = source_fingerprint()
 app = FastAPI(title="ctxagent")
 from .settings_api import router as settings_router; app.include_router(settings_router)  # noqa: E402
 from .mcp_api import router as mcp_router; app.include_router(mcp_router)  # noqa: E402
+from .memory_api import router as memory_router; app.include_router(memory_router)  # noqa: E402
 
 
 @app.on_event("startup")
@@ -47,6 +48,8 @@ async def _startup() -> None:
     delegation.reap()
     from .defaults import apply_pending
     apply_pending()
+    from .memory_tools import introduce
+    introduce()
 
 
 @app.on_event("shutdown")
@@ -69,6 +72,8 @@ class NewChat(BaseModel):
     config: dict[str, Any] | None = None
     source_chat: str | None = None
     profile_id: str | None = None
+    #: The project the chat starts in (memory.py); it then works in the project's folders.
+    project: str | None = None
 
 
 class ConfigPatch(BaseModel):
@@ -159,6 +164,12 @@ async def new_chat(body: NewChat) -> dict:
                 raise HTTPException(404, "source chat no longer exists")
             # Normalize the full saved snapshot; never copy history or runtime state.
             saved = SessionConfig.from_dict(source["config"]).to_dict()
+            # Session notes belong to the session they were written in, and the folders of
+            # a project chat belong to its project: a new chat starts from the defaults there.
+            template = defaults.get()
+            saved["system_prompt"] = template.get("system_prompt", "")
+            if saved.pop("project", ""):
+                saved["workdirs"] = defaults.create_config().workdirs
             cfg = SessionConfig.from_dict(defaults.merged(saved, body.config))
         else:
             cfg = defaults.create_config(body.config)
@@ -168,6 +179,14 @@ async def new_chat(body: NewChat) -> dict:
         raise HTTPException(422, str(exc))
     if "model" not in (body.config or {}):
         cfg = defaults.keyed_route(cfg)
+    if body.project:
+        from . import memory
+        folders = memory.project_folders(body.project)
+        if folders is None:
+            raise HTTPException(404, "no such project")
+        cfg.project, cfg.workdirs = body.project, folders
+    else:
+        cfg.project = ""
     cid = store.create_chat(body.title or "New chat", cfg.to_dict())
     return {"id": cid}
 
@@ -234,10 +253,21 @@ async def patch_config(cid: str, body: ConfigPatch) -> dict:
             merged["compaction"].update(v)
         else:
             merged[k] = v
+    merged["project"] = (s.pending_config or s.cfg).project   # changed by /api/chats/{cid}/project
     try:
         cfg = SessionConfig.from_dict(merged)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc))
+    if cfg.project and "workdirs" in body.config:
+        # Folders are kept per project: a change made in one of its chats is the project's.
+        from . import memory, memory_api
+        if memory.project_folders(cfg.project) is not None:
+            try:
+                memory.update_project(cfg.project, folders=cfg.workdirs)
+            except memory.MemoryProblem as exc:
+                raise HTTPException(422, str(exc))
+            cfg.workdirs = memory.project_folders(cfg.project)
+            memory_api.sync_sessions(cfg.project)
     pending = s.set_config(cfg)
     return {"config": cfg.to_dict(), "pending": pending, "stats": s.stats(), "system": s.system_text()}
 

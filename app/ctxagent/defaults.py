@@ -53,6 +53,12 @@ def save(config):
     explicit choice wins, so it also clears a default profile."""
     from . import profiles
     template = SessionConfig.from_dict(config).to_dict()
+    # Session notes and the project belong to that chat (and its folders to the project).
+    old = SessionConfig.from_dict(store.get_setting(KEY) or {}).to_dict()
+    template["system_prompt"] = old["system_prompt"]
+    if template.pop("project", ""):
+        template["workdirs"] = old["workdirs"]
+    template["project"] = ""
     store.set_setting(KEY, template)
     if profiles.load_prefs().get('default_profile_id'):
         profiles.update_prefs({'default_profile_id': ''})

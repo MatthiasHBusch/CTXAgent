@@ -52,6 +52,8 @@ const browserUI = {seq: 0, busy: null, notesOffset: 0, notesTotal: 0, notesNext:
 const S = {
   chats: [], chatId: null, cfg: null, stats: null, usage: null, hasKey: true, chatFilter: '',
   expandedChats: new Set(), chatListSeq: 0,
+  // Projects (memory.js): a project is its memory file; chats are grouped by it.
+  projects: [], foldedProjects: new Set(),
   tools: [], segMap: new Map(), runs: new Map(), views: new Map(), drafts: new Map(),
   renderId: null, viewEpoch: 0, contextSeq: 0, delegated: false, agentsCost: null,
   // Messages waiting for the running turn's next step (per chat), and chats whose turn
@@ -385,6 +387,7 @@ function renderChats() {
       else if (ev.key === 'Delete') { ev.preventDefault(); deleteChat(c); }
     };
     d.appendChild(button);
+    if (depth === 0) chatDraggable(d, c.id);
     const rename = iconButton('row-act ren', 'pencil', `Rename ${title}`);
     rename.title = 'Rename (F2)';
     rename.onclick = ev => { ev.stopPropagation(); renameChat(c.id); };
@@ -401,7 +404,21 @@ function renderChats() {
     }
     host.appendChild(group);
   }
-  for (const c of roots) append(c, list, 0);
+  // Projects first, the one worked in last on top; below them the chats without a project.
+  const grouped = new Map(S.projects.map(p => [p.id, []])), loose = [];
+  for (const c of roots) (grouped.get(c.project) || loose).push(c);
+  if (S.projects.length) {
+    const newest = p => Math.max(p.updated || 0, ...grouped.get(p.id).map(c => c.updated_at || 0));
+    for (const p of [...S.projects].sort((a, b) => newest(b) - newest(a))) {
+      const chats = grouped.get(p.id), shown = chats.filter(c => !query || matches(c));
+      if (query && !shown.length && !p.name.toLowerCase().includes(query)) continue;
+      const body = projectGroup(list, p, chats, {searching: !!query, active: chats.some(c => c.id === active)});
+      for (const c of shown) append(c, body, 0);
+      if (!chats.length) body.appendChild(el('div', 'proj-empty', 'No chats yet'));
+    }
+    if (loose.some(c => !query || matches(c))) list.appendChild(looseChatsHeader());
+  }
+  for (const c of loose) append(c, list, 0);
   if (!list.children.length) {
     const empty = el('div', 'chatlist-empty');
     if (query) empty.textContent = `No chats match \u201c${S.chatFilter.trim()}\u201d.`;
@@ -467,15 +484,20 @@ function renameChat(id = S.chatId) {
 }
 
 async function loadChats() {
-  const seq = ++S.chatListSeq, chats = await api('/api/chats');
+  const seq = ++S.chatListSeq;
+  const [chats, mem] = await Promise.all([api('/api/chats'), api('/api/memory').catch(() => null)]);
   if (seq !== S.chatListSeq) return;
-  S.chats = chats; renderChats();
+  S.chats = chats;
+  if (mem) memoryState(mem);
+  renderChats();
 }
 
-async function newChat() {
+async function newChat(project) {
   // Capture the selected chat even while it loads. The server copies its full
   // saved settings into a fresh chat, not unsaved controls or conversation.
+  // A chat started in a project works in the project's folders.
   const body = { title: 'New chat' };
+  if (typeof project === 'string' && project) body.project = project;
   if (S.chatId) body.source_chat = S.chatId;
   const { id } = await api('/api/chats', { method: 'POST', body });
   await openChat(id);
@@ -955,6 +977,7 @@ async function send(override, { scratchpad = false } = {}) {
           if (S.chatId === id) {
             if (!SAVE.settings.dirty && !SAVE.settings.busy && !SAVE.engine.dirty && !SAVE.engine.busy) S.cfg = ev.config;
             showSystemPrompt(ev.system);
+            memoryConfigApplied(ev);
             for (const which of Object.keys(SAVE)) {
               if ($(SAVE[which].state).classList.contains('pending')) saveState(which, 'Saved · in effect', 'good');
             }
@@ -969,6 +992,7 @@ async function send(override, { scratchpad = false } = {}) {
         case 'tool_result': {
           if (ev.name?.startsWith('agent_') && S.chatId === id) refreshAgents(id);
           if (ev.name === 'scratchpad_write' && ev.ok) refreshScratchpad(id);
+          if (ev.ok && MEMORY_TOOLS.includes(ev.name)) memoryToolRan(id, ev.name);
           if (ev.name === 'mcp_add_server' && ev.ok) {
             refreshMcp();
             addNotice('The agent added an MCP server. It is not started: connect it in the <b>Tools</b> tab and tick the tools this chat may use.', 'routing');
@@ -1637,7 +1661,7 @@ const TOOL_GROUPS = {
   files: 'Files', search: 'Search', shell: 'Shell', jobs: 'Background jobs', editing: 'Edit plans',
   documents: 'Documents', visual: 'Images & PDF pages', context: 'Context control', web: 'Web',
   browser: 'Browser research', agents: 'Delegation', 'research-web': 'Scholarly search',
-  research: 'Evidence', science: 'Experiments', latex: 'LaTeX', mcp: 'MCP servers (add and list)',
+  research: 'Evidence', science: 'Experiments', latex: 'LaTeX', mcp: 'MCP servers (add and list)', memory: 'Memory, projects, folder',
   general: 'General', other: 'Other',
 };
 
@@ -1869,7 +1893,10 @@ function setTools(names, enabled) {
 function renderWorkdirs() {
   const host = $('#wdlist'); host.replaceChildren();
   const wds = S.cfg?.workdirs || [];
-  if (!wds.length) host.appendChild(el('p', 'hint', 'No directory yet — file tools are disabled until you add one.'));
+  const project = S.projects.find(p => p.id === S.cfg?.project);
+  if (project) host.appendChild(el('p', 'hint', `Folders of the project \u201c${project.name}\u201d: every chat of the project works in them.`));
+  if (!wds.length) host.appendChild(el('p', 'hint', project ? 'The project has no folder yet.'
+    : 'No directory yet. The agent can ask for an empty one (workspace_folder), or add one here.'));
   for (const w of wds) {
     const d = el('div', 'wd');
     d.insertAdjacentHTML('beforeend', icon('folder'));
@@ -1917,7 +1944,7 @@ function fillSettings() {
   $('#f-agent-timeout').value = c.agent_timeout_seconds ?? 3600;
   $('#f-temp').value = c.temperature;
   $('#f-temp-v').textContent = c.temperature;
-  $('#f-sys').value = c.system_prompt || '';
+  fillNotes();
   $('#f-summodel').value = c.compaction?.summary_model || '';
   setSelect('#f-reasoning', c.reasoning_effort || 'high');
   setSelect('#f-sumreasoning', c.compaction?.summary_reasoning || 'high');
@@ -2177,7 +2204,6 @@ function readSettings() {
     agent_max_depth: +$('#f-agent-depth').value,
     agent_timeout_seconds: +$('#f-agent-timeout').value,
     temperature: +$('#f-temp').value,
-    system_prompt: $('#f-sys').value,
     reasoning_effort: $('#f-reasoning').value,
     provider_policy: $('#f-provpolicy').value,
     pricing_mode: $('#f-model-pricing').value,
@@ -2192,7 +2218,7 @@ function readSettings() {
 const SAVE = {
   settings: {
     fields: ['#f-model', '#f-ctx', '#f-maxout', '#f-maxiter', '#f-agent-parallel', '#f-agent-depth',
-             '#f-agent-timeout', '#f-temp', '#f-sys', '#f-reasoning', '#f-provpolicy', '#f-model-pricing',
+             '#f-agent-timeout', '#f-temp', '#f-reasoning', '#f-provpolicy', '#f-model-pricing',
              '#f-summodel', '#f-sumreasoning', '#f-sum-pricing'],
     read: readSettings, refill: () => { fillSettings(); refreshEmptyChat(); }, state: '#cfg-state',
   },
@@ -2432,7 +2458,7 @@ function autoGrow() {
 /* ------------------------------------------------------ panel & layout */
 const TAB_TITLES = {
   context: 'Context window', usage: 'Usage & cost', documents: 'Live documents', browser: 'Browser research',
-  canvas: 'Live canvas', agents: 'Delegated agents', tools: 'Tools & directories', settings: 'Model & chat settings', compaction: 'Compaction engine',
+  canvas: 'Live canvas', agents: 'Delegated agents', tools: 'Tools & directories', memory: 'Memory', settings: 'Model & chat settings', compaction: 'Compaction engine',
 };
 const narrowSidebar = () => window.matchMedia('(max-width: 980px)').matches;
 
@@ -2464,6 +2490,7 @@ function showPanelTab(name, {quiet = false} = {}) {
   else if (name === 'agents') refreshAgents();
   else if (name === 'documents') refreshDocuments();
   else if (name === 'canvas') loadCanvas();
+  else if (name === 'memory') refreshMemory();
 }
 
 function initPanel() {
@@ -2636,7 +2663,7 @@ async function refreshHealth() {
 }
 
 async function init() {
-  initThemePicker(); initPanel(); initCanvas(); initSidebar(); initSettingsButton();
+  initThemePicker(); initPanel(); initCanvas(); initSidebar(); initSettingsButton(); initMemory();
   const h = await api('/api/health');
   applyHealth(h);
   S.models = {openrouter: new Set(), anthropic: new Set()};

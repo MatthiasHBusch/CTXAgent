@@ -41,6 +41,79 @@ def count(text: str | None) -> int:
     return _count_cached(text)
 
 
+#: Opaque reasoning blocks of OpenAI models (`reasoning_details` entries of type
+#: `reasoning.encrypted` with format `openai-responses-v1` and a `data` blob). The provider
+#: counts a block it gets back at the reasoning tokens it reported for that response plus a
+#: little framing, not at the length of the blob. Measured on GPT-6.2 Sol over 102 responses
+#: (bench/BENCH_V2_FINDINGS.md, 6.4 P1): provider count = 1.00 x reported reasoning tokens
+#: + 10 to 17 per response; a blob has about 4,500 characters of envelope and 11.7 characters
+#: per reasoning token. Counting len/4 was 7 times too high. Blocks of other formats were not
+#: measured and keep len/4.
+OPAQUE_FORMATS = ("openai-responses-v1",)
+OPAQUE_BLOCK_OVERHEAD = 12
+OPAQUE_ENVELOPE_CHARS = 4500
+OPAQUE_CHARS_PER_TOKEN = 11.7
+#: Version of the local estimate. Requests record it with their prompt estimate, so that the
+#: calibration does not mix ratios taken with different estimators (agent.token_calibration).
+ESTIMATOR = 2
+_OPAQUE_KNOWN: dict[tuple, int] = {}   # block key -> provider tokens (note_reasoning)
+_OPAQUE_KNOWN_MAX = 50_000
+
+
+def _opaque_key(data: str) -> tuple:
+    return (len(data), data[:24], data[-24:])
+
+
+def fitted_opaque(block: dict[str, Any]) -> bool:
+    """An opaque block of a format whose provider-side count is known (OPAQUE_FORMATS)."""
+    return (isinstance(block, dict) and block.get("format") in OPAQUE_FORMATS
+            and isinstance(block.get("data"), str) and bool(block["data"]))
+
+
+def has_fitted_opaque(blocks: list[dict[str, Any]] | None) -> bool:
+    return any(fitted_opaque(b) for b in blocks or [])
+
+
+def reported_reasoning(usage: dict[str, Any] | None) -> int:
+    """Reasoning tokens of a response as the provider's usage reports them, 0 if it does not."""
+    for key in ("completion_tokens_details", "output_tokens_details"):
+        detail = (usage or {}).get(key)
+        if isinstance(detail, dict):
+            try:
+                n = int(detail.get("reasoning_tokens") or 0)
+            except (TypeError, ValueError):
+                n = 0
+            if n > 0:
+                return n
+    return 0
+
+
+def note_reasoning(blocks: list[dict[str, Any]] | None, reasoning_tokens: int | None) -> None:
+    """Remember what the provider counts for the opaque blocks of one response (formats of
+    OPAQUE_FORMATS only): its reported reasoning tokens, shared among the blocks by length.
+    count_message then uses that figure instead of the estimate by length. Segments call
+    this when they are created or loaded."""
+    opaque = [b["data"] for b in blocks or [] if fitted_opaque(b)]
+    if not opaque or not reasoning_tokens or reasoning_tokens <= 0:
+        return
+    total = sum(len(d) for d in opaque)
+    for d in opaque:
+        key = _opaque_key(d)
+        _OPAQUE_KNOWN.pop(key, None)   # a block noted again counts as new
+        _OPAQUE_KNOWN[key] = round(reasoning_tokens * len(d) / total) + OPAQUE_BLOCK_OVERHEAD
+    while len(_OPAQUE_KNOWN) > _OPAQUE_KNOWN_MAX:   # oldest first; those fall back to the length estimate
+        del _OPAQUE_KNOWN[next(iter(_OPAQUE_KNOWN))]
+
+
+def count_opaque(data: str) -> int:
+    """Tokens of one opaque block of a fitted format: the provider's figure when known
+    (note_reasoning), else an estimate from its length."""
+    known = _OPAQUE_KNOWN.get(_opaque_key(data))
+    if known is not None:
+        return known
+    return OPAQUE_BLOCK_OVERHEAD + max(0, round((len(data) - OPAQUE_ENVELOPE_CHARS) / OPAQUE_CHARS_PER_TOKEN))
+
+
 def count_message(msg: dict[str, Any]) -> int:
     """Token cost of one OpenAI-format chat message."""
     total = MESSAGE_OVERHEAD
@@ -58,7 +131,9 @@ def count_message(msg: dict[str, Any]) -> int:
     for block in msg.get("reasoning_details") or []:
         # Opaque reasoning contributes context too. This is an estimate, never billing.
         total += count(block.get('text') or block.get('summary') or '')
-        if block.get('data'):
+        if fitted_opaque(block):
+            total += count_opaque(block['data'])
+        elif block.get('data'):
             total += max(1, len(block['data']) // 4)
     for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}

@@ -45,7 +45,7 @@ EXPORT_FORMAT = "ctxagent-profiles"
 LEGACY_EXPORT_FORMATS = ("piagent-profiles",)
 
 #: Per-chat state, never part of a profile or of the "modified" comparison.
-EXCLUDED = frozenset({"workdirs", "profile_id"})
+EXCLUDED = frozenset({"workdirs", "profile_id", "project"})
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 MAX_PROFILES = 200
 
@@ -445,6 +445,7 @@ def config_for_chat(pid: str, chat_config: dict | None = None,
     if "workdirs" not in (overrides or {}):
         full["workdirs"] = (list(chat_config.get("workdirs") or []) if chat_config is not None
                             else default_workdirs())
+    full["project"] = (chat_config or {}).get("project") or ""
     return SessionConfig.from_dict(full)
 
 

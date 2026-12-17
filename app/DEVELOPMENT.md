@@ -15,6 +15,7 @@ tune and measure while it runs.
 * [SETTINGS.md](SETTINGS.md) — the Settings menu: API keys in the OS credential store, chat profiles, the summariser defaulting to the chat model.
 * [INSIGHTS.md](INSIGHTS.md) — opt-in usage insights (context window over time, compaction moments, tool and token statistics), the report, and an analysis of how Opus 5.5 uses the tools.
 * [REVIEW_HINT.md](REVIEW_HINT.md) — which models act on the context review hint (replay test on six models): it works best with Opus 5.5 and Fable 5.2.
+* [MEMORY_AND_PROJECTS.md](MEMORY_AND_PROJECTS.md) — session notes, one memory file per project, a global file, projects with their folders, and the search over all of it.
 * [MCP_SERVERS.md](MCP_SERVERS.md) — tools of external MCP servers: the agent may add a server, the user connects it and switches its tools on.
 * [SMART_SEARCH.md](SMART_SEARCH.md) — the smart_search tool, its live results, and the tools for a change in three responses.
 
